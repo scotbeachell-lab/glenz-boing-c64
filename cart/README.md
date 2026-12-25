@@ -16,9 +16,12 @@
 - `fli.asm`: part 4, a multicolour FLI picture of an elven valley, for 10 seconds. `fli/paint.py` paints
   `fli/valley.png` (own artwork), `fli/convert.py` turns it into FLI. The first 3 columns stay black, as in
   every FLI picture. It does not fade out, but cuts to part 5.
-- `roto.asm`: part 5, a rotozoomer on the logo in four colour schemes, and stays. 40x50 chunky pixels in 16 colours at 50 frames
+- `roto.asm`: part 5, a rotozoomer on the logo in four colour schemes, for 18 seconds. 40x50 chunky pixels in 16 colours at 50 frames
   per second, copied from the cartridge. `roto/render.py` calculates half a turn (224 frames, 14 banks);
   the other half is the same data backwards. Set `PICTURE` to `valley` there for the FLI picture instead.
+- `trail.asm`: part 6, a ball racing over a coloured track, after the 1986 game Trailblazer, and stays. The C64
+  recolours every raster line itself; only the sideways camera steps come from the cartridge. The track, the
+  ball's run and the artwork are in `trail/design.py` (run it with a file name for a preview).
 - `pack.py`: assembles everything, makes the `.crt` and a `build/<part>.prg` for testing one part.
 
 **Music:** `TUNES` and `TUNE_OF` in `pack.py` say which part plays what. If the next part has another tune, the
@@ -28,8 +31,9 @@ SID Collection (`tunes/tribute_to_mon.sid`). It remains its author's
 copyright. The Toccata from `../README.md` can be added back to `TUNES`.
 
 **Adding a part:** write `name.asm` with the entry points described in `core.asm`, and add it with
-its data files to `PARTS` and its tune to `TUNE_OF` in `pack.py`. Set the time to show the part before it (`RSHOW` in `roto.asm`,
+its data files to `PARTS` and its tune to `TUNE_OF` in `pack.py`. Set the time to show the part before it (`TSHOW` in `trail.asm`,
 0 = forever). `$0700-$27ff` and `$ff00-$ffff` belong to the core and the music; `pack.py` checks this.
+All 64 banks are in use: a new part needs a shorter rotozoomer (`N` in `roto/render.py`) or grid loop.
 
 **Logo:** `logo/draw.py` draws the artwork in full colour, and the charset mode of
 [c64gfxconvert](https://github.com/rogeralsing/c64gfxconvert) reduces it to four C64 colours. To redo it, run

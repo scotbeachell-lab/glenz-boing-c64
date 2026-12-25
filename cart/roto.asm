@@ -12,7 +12,7 @@
 !cpu 6502
 !source "api.inc"
 !source "build/roto.inc"        ; FRAMES, BANK
-!ifndef RSHOW { RSHOW = 0 }     ; x 64 frames, 0 = stay forever
+!ifndef RSHOW { RSHOW = 14 }    ; x 64 frames, 0 = stay forever
 
 frame   = $02
 half    = $03                   ; 0 or $ff

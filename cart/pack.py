@@ -9,11 +9,12 @@ PARTS=[('ball',[(G+'bank0.bin',0x4000,0x3c00),(G+'bank1.bin',0xc000,0x3c00)]),
        ('logo',[('build/logo_vic.bin',0x4000,0x4000),('build/logo_tab.bin',0x8000,0x2400)]),
        ('grid',[('build/grid_vic.bin',0x4000,0x4000),('build/scroll.bin',0x8000,0x2000)]),
        ('fli',[('build/fli_vic.bin',0x4000,0x4000),('build/fli_src.bin',0x8000,0x2400)]),
-       ('roto',[])]
+       ('roto',[]),
+       ('trail',[('build/trail_vic.bin',0x4000,0x4000),('build/trail_tab.bin',0x9400,0xf00)])]
 # PSID files that load at $1000 with init $1000 and play $1003, and who uses them
 TUNES=['tunes/tribute_to_mon.sid']      # e.g. add '../music.sid', the Toccata
-TUNE_OF={'ball':0,'logo':0,'grid':0,'fli':0,'roto':0}
-CART_ONLY={'grid','roto'}                      # streams from the cartridge, no test .prg
+TUNE_OF={'ball':0,'logo':0,'grid':0,'fli':0,'roto':0,'trail':0}
+CART_ONLY={'grid','roto','trail'}                      # streams from the cartridge, no test .prg
 OUT='lunarjetman.crt'
 def acme(src,out,*d):
     subprocess.run(['acme','-f','plain','-o',out,*['-D'+x for x in d],src],check=True)
@@ -87,6 +88,14 @@ def roto_data():
     open('build/roto.inc','w').write(f'FRAMES = {n}\nBANK = {len(rom)>>14}\n')
     for i in range(n): rom.extend(d[i*1000:i*1000+1000]+b'\xff'*24)
 roto_data()
+def chunk(d):
+    """append a piece that must not cross a bank; returns (bank, address)"""
+    if len(rom)%0x4000+len(d)>0x4000: rom.extend(b'\xff'*(-len(rom)%0x4000))
+    o=len(rom); rom.extend(d); return o>>14,0x8000+o%0x4000
+def trail_data():
+    from trail.build import make
+    make(chunk); rom.extend(b'\xff'*(-len(rom)%256))
+trail_data()
 def scroll_data():
     from font import columns
     c=columns(open('scroll.txt').read().strip()); assert len(c)+20<=0x2000,'scroll.txt is too long'
