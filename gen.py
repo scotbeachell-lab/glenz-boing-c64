@@ -62,6 +62,54 @@ def sprites(pix,bpp):
             o.append(0)
     return bytes(o)
 
+# ---- LUNARJETMAN logo ---------------------------------------------------
+# 280x48 hires (35x6 chars), drawn as 140x48 multicolour pixels.
+# 1 = $d022, 2 = $d023, 3 = colour RAM
+LW,LH=140,48
+def logo():
+    w,h,t=20,46,6                       # letter size and stroke width
+    R=lambda x0,y0,x1,y1:[(x0,y0),(x1,y0),(x1,y1),(x0,y1)]
+    c=4                                 # cut corners
+    bowl=[(0,h-9),(w,h-9),(w,h-c),(w-c,h),(c,h),(0,h-c)]
+    roof=[(c,0),(w-c,0),(w,c),(w,9),(0,9),(0,c)]
+    G={
+     'L':[R(0,0,t,h),R(0,h-9,w,h)],
+     'U':[R(0,0,t,h-c),R(w-t,0,w,h-c),bowl],
+     'N':[R(0,0,t,h),R(w-t,0,w,h),[(4,0),(t,0),(w-4,h),(w-t,h),(4,18)]],
+     'A':[R(0,c,t,h),R(w-t,c,w,h),roof,R(0,24,w,32)],
+     'R':[R(0,0,t,h),[(0,0),(w-c,0),(w,c),(w,9),(0,9)],R(w-t,c,w,24),[(0,20),(w,20),(w,24),(w-c,29),(0,29)],[(6,28),(13,28),(w,h),(w-7,h)]],
+     'J':[R(w-t,0,w,h-c),R(6,0,w,9),bowl,R(0,h-16,t,h-c)],
+     'E':[R(0,0,t,h),R(0,0,w,9),R(0,19,w-4,28),R(0,h-9,w,h)],
+     'T':[R(0,0,w,9),R(6,0,14,h)],
+     'M':[R(0,0,t,h),R(w-t,0,w,h),[(2,0),(6,0),(10,10),(14,0),(18,0),(12,28),(8,28)]],
+    }
+    k=4; im=Image.new('L',(LW*2*k,LH*k)); d=ImageDraw.Draw(im)
+    for i,ch in enumerate('LUNARJETMAN'):
+        x=8+i*24
+        for p in G[ch]: d.polygon([((x+a)*k,(1+b)*k-1) for a,b in p],fill=255)
+    m=np.asarray(im.resize((LW,LH),Image.BOX))>127
+    # chrome: dark->white down to the horizon, then dark->light again
+    bay=np.array([[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]])/16
+    o=np.zeros((LH,LW),int)
+    for y in range(LH):
+        v=y/27*2.3 if y<28 else (y-28)/20*1.6
+        for x in range(LW):
+            if m[y,x]: o[y,x]=(2,1,3)[min(2,int(v+bay[y%4,x%4]*.98))]
+    edge=m.copy(); edge[1:]&=~m[:-1]        # bright top edge
+    o[edge]=3
+    return o
+
+def logo_chars(o):
+    """240 chars, row by row over the full 40 columns, logo at column 0"""
+    f=np.zeros((48,160),int); f[:,:LW]=o; b=bytearray()
+    for cy in range(6):
+        for cx in range(40):
+            for y in range(8):
+                v=0
+                for p in f[cy*8+y,cx*4:cx*4+4]: v=v<<2|int(p)
+                b.append(v)
+    return bytes(b)
+
 if __name__=='__main__':
     os.makedirs('build',exist_ok=True)
     fr=[compose(f,(3,1,2,0,2)) for f in range(FRAMES)]
@@ -77,7 +125,11 @@ if __name__=='__main__':
     # 64-frame parabolic bounce, t=0 is floor contact
     open('build/ytab.bin','wb').write(bytes(round(152-96*(1-((t-32)/32)**2)) for t in range(64)))
     # strip the PSID header (and embedded load address) off the music
-    sid=open('tubular_bells.sid','rb').read(); o=sid[6]<<8|sid[7]; load=sid[8]<<8|sid[9]
+    sid=open('music.sid','rb').read(); o=sid[6]<<8|sid[7]; load=sid[8]<<8|sid[9]
     if not load: load=sid[o]|sid[o+1]<<8; o+=2
     assert (load,sid[10]<<8|sid[11],sid[12]<<8|sid[13])==(0x1000,0x1000,0x1003),'tune must load at $1000, play at $1003'
     open('build/music.bin','wb').write(sid[o:])
+    open('build/logo.bin','wb').write(logo_chars(logo()))
+    # tech-tech: two sines, sum 0..39 pixels
+    sine=lambda a,n:bytes(round(a/2+a/2*math.sin(2*math.pi*n*i/256)) for i in range(256))
+    open('build/sines.bin','wb').write(sine(27,1)+sine(12,1))

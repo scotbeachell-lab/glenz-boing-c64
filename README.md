@@ -11,9 +11,14 @@
   Keep them enabled: the row change timing relies on 8 sprites per row.
 - **Row changes:** all 8 pointers switch at once by changing `$d018`. When that falls on
   a badline the write must hit one exact cycle, hence the tuned delays in `boing.asm`.
-- **Music:** Tubular Bells (Mike Oldfield), C64 version by Øyvind Vevang (Eloquence), 1995, from the
-  High Voltage SID Collection (`tubular_bells.sid`). Both remain their owners' copyright.
+- **Logo:** after 8 bounces the ball fades out and a LUNARJETMAN tech-tech fades in, then back again.
+  Each of its 48 raster lines gets its own offset (0-39 pixels, two added sines): `$d018` picks one
+  of 5 charsets holding the logo shifted by whole characters, `$d016` does the fine scroll.
+  The logo is drawn by `logo()` in `gen.py`. `SHOW` and `FADE` in `boing.asm` set the timing.
+- **Music:** Toccata in D minor (J. S. Bach, BWV 565), C64 version by Dwayne Bakewell (Morbid), 2000, from the
+  High Voltage SID Collection (`music.sid`). The arrangement remains its author's copyright.
+  Written for the 6581 SID chip: `x64sc -sidenginemodel 256 boing-glenz.prg`.
 - NTSC machines have a different line length and are not supported.
 
 Build: `./build.sh` (python3 with numpy and pillow, acme, optionally exomizer).
-Colours are set at the top of `boing.asm`; speed and height are in `gen.py` / `XMIN`, `XMAX`.
+Colours are in the fade tables (`ballf`, `logo1`...) in `boing.asm`; speed and height are in `gen.py` / `XMIN`, `XMAX`.

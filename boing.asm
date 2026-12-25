@@ -7,6 +7,8 @@
 ;           them enabled: the row change timing counts on 8 sprites
 ;  Glenz  : bit-pair = front facet plane | back facet plane
 ;
+;  Logo   : tech-tech, see the part at $2800
+;
 ;  Each VIC bank ($4000 and $c000) holds:
 ;   +$0000 4 blank screens, different sprite pointers
 ;   +$1000 blank charset   +$1800 8 ball frames   +$3800 shadow
@@ -28,9 +30,24 @@ line    = $07           ; raster line of next row change
 bad     = $08           ; !=0 : that line is a badline
 msb     = $09
 tmp     = $0a
-                        ; $f8/$f9 belong to the music player
+                        ; keep $f8-$ff free for the music player
 MUSIC   = $1000         ; +0 init, +3 play (once per frame)
+phase   = $0b           ; see fade tables
+level   = $0c           ; 0 = full brightness ... 5 = black
+tick    = $0d
+count   = $0e
+wave1   = $0f
+wave2   = $10
+src     = $12           ; init only
+dst     = $14
 dummy   = $0340
+buf18   = $0380         ; $d018 per logo line
+buf16   = $03c0         ; $d016 per logo line
+
+!ifndef SHOW { SHOW = 8 }  ; how long each part is shown, x 64 frames
+FADE    = 6             ; frames per fade step
+LTOP    = 127           ; first raster line of the logo
+LDLY    = 21            ; logo timing, see irqlogo
 ; Cycle tuning of the badline path (PAL, 63 cycles/line). Off by one = a
 ; torn sprite line; recheck if you touch irqrow.
 PAD1    = 13
@@ -70,6 +87,7 @@ cpd     sta $c000,y
         inc cpd+2
         dex
         bne cp
+        jsr logoinit
         lda #<nmi
         sta $fffa
         lda #>nmi
@@ -77,14 +95,6 @@ cpd     sta $c000,y
         lda #$35                ; RAM + I/O
         sta $01
 
-        ldx #0
-        lda #0
-col     sta $d800,x
-        sta $d900,x
-        sta $da00,x
-        sta $db00,x
-        inx
-        bne col
         ldx #$18
         lda #0
 sidclr  sta $d400,x
@@ -94,17 +104,19 @@ sidclr  sta $d400,x
         lda #0                  ; black border and background
         sta $d020
         sta $d021
-        lda #10                 ; 01 front facet only  : light red
-        sta $d025
-        lda #2                  ; 11 front over back   : red
-        sta $d026
         ldx #3
-sc      lda #1                  ; 10 back facet only   : white
-        sta $d027,x
-        lda #0                  ; shadow               : black = invisible
-        sta $d02b,x
+        lda #0                  ; shadow : black = invisible
+sc      sta $d02b,x
         dex
         bpl sc
+        sta level
+        sta phase
+        sta tick
+        sta wave1
+        sta wave2
+        lda #SHOW
+        sta count
+        jsr ballcol
         lda #$0f
         sta $d01c               ; ball multicolour, shadow hires
         lda #$f0
@@ -118,6 +130,11 @@ sc      lda #1                  ; 10 back facet only   : white
         ora #3
         sta $dd02
 
+        lda #0                  ; some players expect clean zero page
+        ldx #7
+zpclr   sta $f8,x
+        dex
+        bpl zpclr
         lda #0                  ; first tune
         tax
         tay
@@ -151,6 +168,16 @@ nmi     rti
 ; Bottom border: move, rotate, music, set up sprite row 0
 ; ---------------------------------------------------------------
 irqmain
+        lda phase
+        cmp #2
+        bcc ball
+        cmp #5
+        bcs ball
+        jmp logomain
+ball    lda #$1b                ; undo what the logo part changed
+        sta $d011
+        lda #$c8
+        sta $d016
         lda time
         clc
         adc #1
@@ -248,7 +275,13 @@ setbank sta tmp
         sta $d015
 
         jsr MUSIC+3
-
+        jsr ballcol
+        jsr timing
+        lda phase
+        cmp #2
+        bne +
+        jmp logoon              ; ball has just gone black
++
         lda #1
         sta row
         lda #<irqrow
@@ -332,7 +365,253 @@ ytab    !bin "build/ytab.bin"
 !if * > MUSIC { !error "code runs into the music" }
 * = MUSIC
         !bin "build/music.bin"
-!if * > $4000 { !error "music runs into the graphics" }
+; ---------------------------------------------------------------
+; LUNARJETMAN tech-tech
+; ---------------------------------------------------------------
+!if * > $2800 { !error "music runs into the logo" }
+* = $2800
+logosrc !bin "build/logo.bin"           ; 6 rows x 40 chars
+
+; Phases: 0 ball, 1 ball out, 2 logo in, 3 logo, 4 logo out, 5 ball in
+timing  inc tick
+        lda phase
+        beq hold
+        cmp #3
+        beq hold
+        lda tick
+        cmp #FADE
+        bcc tdone
+        lda #0
+        sta tick
+        lda phase
+        cmp #1
+        beq out
+        cmp #4
+        beq out
+        dec level               ; fading in
+        bne tdone
+        beq next
+out     inc level
+        lda level
+        cmp #5
+        bcc tdone
+next    lda #0
+        sta tick
+        lda #SHOW
+        sta count
+        inc phase
+        lda phase
+        cmp #6
+        bcc tdone
+        lda #0
+        sta phase
+tdone   rts
+hold    lda tick
+        and #63
+        bne tdone
+        dec count
+        bne tdone
+        beq next
+
+ballcol ldx level
+        lda ballf,x             ; 01 front facet only : light red
+        sta $d025
+        lda ballo,x             ; 11 front over back  : red
+        sta $d026
+        lda ballb,x             ; 10 back facet only  : white
+        sta $d027
+        sta $d028
+        sta $d029
+        sta $d02a
+        rts
+ballf   !byte 10,8,2,9,0,0
+ballo   !byte 2,2,9,9,0,0
+ballb   !byte 1,15,12,11,11,0
+
+logocol ldx level
+        lda logo1,x
+        sta $d022
+        lda logo2,x
+        sta $d023
+        lda logo3,x             ; colour RAM, +8 = multicolour
+        ldx #119
+-       sta $d800+LROW*40,x
+        sta $d800+LROW*40+120,x
+        dex
+        bpl -
+        rts
+logo1   !byte 14,14,4,6,6,0
+logo2   !byte 6,6,6,6,0,0
+logo3   !byte 8+1,8+3,8+3,8+4,8+6,8+0
+
+LROW    = 9
+; Runs with all RAM visible. Bank $8000 is free once the ball frames have
+; been moved to $c000: screen at $8000 and 5 charsets, each holding the
+; logo one more character to the right. ($9000-$9fff shows the char ROM.)
+logoinit
+        lda #255                ; char 255 is blank
+        ldx #0
+-       sta $8000,x
+        sta $8100,x
+        sta $8200,x
+        sta $8300,x
+        inx
+        bne -
+-       txa
+        sta $8000+LROW*40,x
+        inx
+        cpx #240
+        bne -
+        ldx #4
+lcset   lda cshi,x
+        sta dst+1
+        lda #0
+        sta dst
+        ldy #0
+        sty tmp
+        lda #8
+        sta count
+        lda #0
+-       sta (dst),y
+        iny
+        bne -
+        inc dst+1
+        dec count
+        bne -
+        lda cshi,x
+        sta dst+1
+        txa                     ; shift by x characters
+        asl
+        asl
+        asl
+        sta dst
+        lda #<logosrc
+        sta src
+        lda #>logosrc
+        sta src+1
+        lda #7
+        sta count
+-       lda (src),y
+        sta (dst),y
+        iny
+        bne -
+        inc src+1
+        inc dst+1
+        dec count
+        bne -
+-       lda (src),y             ; 7.5 pages
+        sta (dst),y
+        iny
+        bpl -
+        dex
+        bpl lcset
+        rts
+cshi    !byte $88,$a0,$a8,$b0,$b8
+
+; switch the display from ball to logo, everything is black
+logoon  lda #0
+        sta $d015
+        lda $dd00
+        and #$fc
+        ora #$01
+        sta $dd00
+        lda #$02
+        sta $d018
+        lda #$1f                ; 4 pixels down: vertically centred
+        sta $d011
+        jsr logocol
+        jsr waves
+        jmp logoirq
+
+; bottom border while the logo is shown
+logomain
+        jsr MUSIC+3
+        jsr logocol
+        jsr waves
+        jsr timing              ; phase 5: ball takes over next frame
+logoirq lda #LTOP-2
+        sta $d012
+        lda #<irqlogo
+        sta $fffe
+        lda #>irqlogo
+        sta $ffff
+        lda #1
+        sta $d019
+        rti
+
+waves   inc wave1
+        inc wave1
+        lda wave2
+        sec
+        sbc #3
+        sta wave2
+        lda wave1
+        sta src
+        lda wave2
+        sta src+1
+        ldx #0
+-       ldy src
+        lda sine1,y
+        ldy src+1
+        clc
+        adc sine2,y
+        tay                     ; 0-39 pixels to the right
+        lda t16,y
+        sta buf16,x
+        lda t18,y
+        sta buf18,x
+        lda src
+        clc
+        adc #3
+        sta src
+        lda src+1
+        clc
+        adc #7
+        sta src+1
+        inx
+        cpx #48
+        bne -
+        rts
+
+; Shift every raster line on its own: $d018 picks one of 5 charsets
+; (steps of 8 pixels), $d016 does the fine scroll. The four instructions
+; take 16 cycles and run across the end of each line. On badlines the CPU
+; only gets 20 cycles, on the others 63.
+!align 255,0
+irqlogo ldx #LDLY
+-       dex
+        bne -
+        !for L, 0, 47 {
+          lda buf18+L
+          sta $d018
+          lda buf16+L
+          sta $d016
+          !if L % 8 = 0 {
+            nop
+            nop
+          } else {
+            !fill 22, $ea
+            bit src
+          }
+        }
+        lda #<irqmain
+        sta $fffe
+        lda #>irqmain
+        sta $ffff
+        lda #251
+        sta $d012
+        lda #1
+        sta $d019
+        rti
+
+!align 255,0
+sine1   !bin "build/sines.bin"
+sine2   = sine1+256
+t16     !for K, 0, 4 { !for F, 0, 7 { !byte $d8+F } }
+t18     !byte $02,$02,$02,$02,$02,$02,$02,$02, $08,$08,$08,$08,$08,$08,$08,$08
+        !byte $0a,$0a,$0a,$0a,$0a,$0a,$0a,$0a, $0c,$0c,$0c,$0c,$0c,$0c,$0c,$0c
+        !byte $0e,$0e,$0e,$0e,$0e,$0e,$0e,$0e
+!if * > $4000 { !error "logo code runs into the graphics" }
 
 * = $4000
         !bin "build/bank0.bin"
