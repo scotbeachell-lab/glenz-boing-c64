@@ -28,8 +28,8 @@ line    = $07           ; raster line of next row change
 bad     = $08           ; !=0 : that line is a badline
 msb     = $09
 tmp     = $0a
-snd     = $0b           ; sound countdown
-sfreq   = $0c
+                        ; $f8/$f9 belong to the music player
+MUSIC   = $1000         ; +0 init, +3 play (once per frame)
 dummy   = $0340
 ; Cycle tuning of the badline path (PAL, 63 cycles/line). Off by one = a
 ; torn sprite line; recheck if you touch irqrow.
@@ -118,17 +118,10 @@ sc      lda #1                  ; 10 back facet only   : white
         ora #3
         sta $dd02
 
-        lda #$0f
-        sta $d418
-        lda #$09                ; voice 1: thud
-        sta $d405
-        lda #$0a                ; voice 2: noise slap
-        sta $d40c
-        lda #0
-        sta $d406
-        sta $d40d
-        lda #$08
-        sta $d403
+        lda #0                  ; first tune
+        tax
+        tay
+        jsr MUSIC
 
         lda #120
         sta xlo
@@ -138,7 +131,6 @@ sc      lda #1                  ; 10 back facet only   : white
         sta time
         lda #0
         sta frame
-        sta snd
 
         lda #251
         sta $d012
@@ -156,7 +148,7 @@ idle    jmp idle                ; keep exactly this: 0-2 cycles IRQ jitter
 nmi     rti
 
 ; ---------------------------------------------------------------
-; Bottom border: move, rotate, sound, set up sprite row 0
+; Bottom border: move, rotate, music, set up sprite row 0
 ; ---------------------------------------------------------------
 irqmain
         lda time
@@ -164,10 +156,6 @@ irqmain
         adc #1
         and #63
         sta time
-        bne nofloor
-        lda #$0c
-        jsr boing
-nofloor
         lda xdir
         bmi left
         inc xlo
@@ -184,8 +172,6 @@ left    dec xlo
 turn    lda xdir
         eor #$fe                ; 1 <-> -1
         sta xdir
-        lda #$14
-        jsr boing
 moved   lda frame
         and #15
         sta frame
@@ -261,7 +247,7 @@ setbank sta tmp
         lda #$ff
         sta $d015
 
-        jsr sound
+        jsr MUSIC+3
 
         lda #1
         sta row
@@ -339,44 +325,14 @@ nextrow lda #0                  ; is the seam a badline? (line & 7 == 3)
         sta $d019
         rti
 
-; ---------------------------------------------------------------
-boing   sta sfreq               ; A = start pitch
-        lda #14
-        sta snd
-        lda #0
-        sta $d404
-        sta $d40b
-        sta $d408
-        lda #$1c
-        sta $d408
-        lda #$81
-        sta $d40b
-        lda #$11
-        sta $d404
-        rts
-
-sound   lda snd
-        beq +
-        dec snd
-        lda sfreq
-        sta $d401
-        sec
-        sbc #1
-        cmp #3
-        bcc ++
-        sta sfreq
-++      lda snd
-        cmp #11
-        bne +
-        lda #$80                ; release slap, then thud
-        sta $d40b
-        lda #$10
-        sta $d404
-+       rts
-
 xoff    !byte 0,24,48,72,SHADOWX,SHADOWX+24,SHADOWX+48,SHADOWX+72
 d018tab !byte $04,$14,$24,$34
 ytab    !bin "build/ytab.bin"
+
+!if * > MUSIC { !error "code runs into the music" }
+* = MUSIC
+        !bin "build/music.bin"
+!if * > $4000 { !error "music runs into the graphics" }
 
 * = $4000
         !bin "build/bank0.bin"

@@ -11,6 +11,8 @@
   Keep them enabled: the row change timing relies on 8 sprites per row.
 - **Row changes:** all 8 pointers switch at once by changing `$d018`. When that falls on
   a badline the write must hit one exact cycle, hence the tuned delays in `boing.asm`.
+- **Music:** Tubular Bells (Mike Oldfield), C64 version by Øyvind Vevang (Eloquence), 1995, from the
+  High Voltage SID Collection (`tubular_bells.sid`). Both remain their owners' copyright.
 - NTSC machines have a different line length and are not supported.
 
 Build: `./build.sh` (python3 with numpy and pillow, acme, optionally exomizer).

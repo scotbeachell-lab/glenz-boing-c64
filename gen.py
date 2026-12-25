@@ -76,3 +76,8 @@ if __name__=='__main__':
         open(f'build/bank{b}.bin','wb').write(d)
     # 64-frame parabolic bounce, t=0 is floor contact
     open('build/ytab.bin','wb').write(bytes(round(152-96*(1-((t-32)/32)**2)) for t in range(64)))
+    # strip the PSID header (and embedded load address) off the music
+    sid=open('tubular_bells.sid','rb').read(); o=sid[6]<<8|sid[7]; load=sid[8]<<8|sid[9]
+    if not load: load=sid[o]|sid[o+1]<<8; o+=2
+    assert (load,sid[10]<<8|sid[11],sid[12]<<8|sid[13])==(0x1000,0x1000,0x1003),'tune must load at $1000, play at $1003'
+    open('build/music.bin','wb').write(sid[o:])
