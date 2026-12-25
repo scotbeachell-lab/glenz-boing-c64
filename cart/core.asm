@@ -1,0 +1,275 @@
+; ---------------------------------------------------------------
+;  Resident core: plays the music every frame, fades and sequences the
+;  parts, loads them from EasyFlash. The music keeps playing while loading.
+;
+;  A part is a set of page aligned blocks. Its code sits at $2800:
+;   init  - main program, interrupts on, screen off
+;   frame - once per frame from raster line 251. Must set up its display,
+;           use "level" for its colours, and either leave the raster
+;           interrupt alone or start its own chain ending in jmp CORE+3
+;   exit  - clean up (from the interrupt)
+; ---------------------------------------------------------------
+!cpu 6502
+!source "api.inc"
+FADE    = 6
+phase   = $e1           ; 0 fade in, 1 show, 2 fade out
+tick    = $e2
+count   = $e3
+active  = $e4
+part    = $e5
+bank    = $e6
+pages   = $e7
+blk     = $e8           ; pointer into block list
+
+* = CORE
+        jmp cold
+endirq  lda #1                  ; +3: back to the core for the next frame
+        sta $d019
+        jsr arm
+        rti
+
+cold    sei
+        cld
+        ldx #$ff
+        txs
+        lda #$7f
+        sta $dc0d
+        sta $dd0d
+        lda $dc0d
+        lda $dd0d
+        lda #0
+        sta $d011
+        sta $d015
+        sta $d020
+        sta $d021
+        sta active
+        ldx #$18
+-       sta $d400,x
+        dex
+        bpl -
+        lda #<irqk              ; interrupts arrive here when the KERNAL
+        sta $0314               ; is visible (reading the cartridge) ...
+        lda #>irqk
+        sta $0315
+        lda #<nmi
+        sta $0318
+        sta $fffa
+        lda #>nmi
+        sta $0319
+        sta $fffb
+        jsr arm                 ; ... and through $fffe otherwise
+        lda $dd02
+        ora #3
+        sta $dd02
+!if CART {
+        ldx #<blkmusic
+        ldy #>blkmusic
+        jsr load
+}
+        lda #$35
+        sta $01
+        ldx #7                  ; some players expect clean zero page
+        lda #0
+-       sta $f8,x
+        dex
+        bpl -
+        tax
+        tay
+        jsr MUSIC
+        lda #$ff
+        sta part
+        lda #1
+        sta $d01a
+        sta $d019
+        cli
+
+nextpart
+        lda #<idle
+        sta idle+1
+        lda #>idle
+        sta idle+2
+        ldx part
+        inx
+        cpx #NPARTS
+        bcc +
+        ldx #0
++       stx part
+!if CART {
+        lda partlo,x
+        ldy parthi,x
+        tax
+        jsr load
+}
+        jsr PART
+        lda #5
+        sta level
+        lda #0
+        sta phase
+        sta tick
+        inc active
+idle    jmp idle                ; parts rely on this: 0-2 cycles IRQ jitter.
+                                ; The interrupt redirects it to nextpart
+nmi     rti
+
+; ---------------------------------------------------------------
+irq     pha
+        txa
+        pha
+        tya
+        pha
+irqk    lda $01
+        pha
+        lda #$35
+        sta $01
+        lda #1
+        sta $d019
+        jsr MUSIC+3             ; first, so it never waits for a part
+        lda active
+        beq +
+        jsr PART+3
+        jsr timing
++       pla
+        sta $01
+        pla
+        tay
+        pla
+        tax
+        pla
+        rti
+
+arm     lda #251
+        sta $d012
+        lda #<irq
+        sta $fffe
+        lda #>irq
+        sta $ffff
+        rts
+
+; ---------------------------------------------------------------
+timing  inc tick
+        lda phase
+        cmp #1
+        beq hold
+        lda tick
+        cmp #FADE
+        bcc tdone
+        lda #0
+        sta tick
+        lda phase
+        bne out
+        dec level
+        bne tdone
+        lda PART+9
+        sta count
+        inc phase
+tdone   rts
+hold    lda PART+9              ; 0 = never ends
+        beq tdone
+        lda tick
+        and #63
+        bne tdone
+        dec count
+        bne tdone
+        sta tick
+        inc phase
+        rts
+out     inc level
+        lda level
+        cmp #5
+        bcc tdone
+        jsr PART+6
+        lda #0
+        sta active
+        sta $d015
+        lda #$0b                ; screen off
+        sta $d011
+        lda #<nextpart
+        sta idle+1
+        lda #>nextpart
+        sta idle+2
+        jmp arm
+
+; ---------------------------------------------------------------
+; Load a block list (x/y = address). Entries: bank, source page
+; ($80-$bf), target page, number of pages. Target page 0 ends it.
+!if CART {
+load    stx blk
+        sty blk+1
+        lda #$07                ; 16K mode
+        sta $de02
+nextblk ldy #0
+        lda (blk),y
+        sta bank
+        iny
+        lda (blk),y
+        sta rd+2
+        iny
+        lda (blk),y
+        bne +
+        jmp ldone
++
+        sta wr+2
+        sta wrb+2
+        iny
+        lda (blk),y
+        sta pages
+page    lda bank
+        sta $de00
+        lda wr+2
+        and #$f0
+        cmp #$d0
+        beq under
+        ldy wr+2                ; ordinary RAM: copy straight
+        sty rd2+2
+        lda rd+2
+        sta rd1+2
+        lda #$37
+        sta $01
+        ldx #0
+rd1     lda $8000,x
+rd2     sta $0000,x
+        inx
+        bne rd1
+        beq pdone
+under   lda #$37                ; RAM under I/O: by way of a buffer
+        sta $01
+        ldx #0
+rd      lda $8000,x
+        sta $0700,x
+        inx
+        bne rd
+        lda #$34
+        sta $01
+wrl     lda $0700,x
+wrb     sta $d000,x
+        inx
+        bne wrl
+pdone   lda #$35
+        sta $01
+        inc wr+2
+        inc wrb+2
+        inc rd+2
+        lda rd+2
+        cmp #$c0
+        bne +
+        lda #$80
+        sta rd+2
+        inc bank
++       dec pages
+        beq +
+        jmp page
++       lda blk
+        clc
+        adc #4
+        sta blk
+        bcc +
+        inc blk+1
++       jmp nextblk
+ldone   lda #$04                ; cartridge off
+        sta $de02
+        lda #$35
+        sta $01
+        rts
+wr      !byte 0,0,0             ; wr+2 = current target page
+}
+!source "build/dir.inc"

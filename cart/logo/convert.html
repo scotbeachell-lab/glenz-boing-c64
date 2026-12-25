@@ -1,0 +1,24 @@
+<!doctype html><meta charset="utf-8"><title>logo converter</title><body>working
+<script src="/conv/color-math.js"></script><script src="/conv/charset.js"></script>
+<script>
+// Runs createC64CharsetImage() from github.com/rogeralsing/c64gfxconvert.
+// A tech-tech needs one foreground for the whole logo, so every colour that
+// must not be picked is replaced by black in the palette.
+const use={0:[0,0,0],14:[112,109,235],6:[46,44,155],1:[255,255,255]};
+const palette=[...Array(16).keys()].map(index=>({index,rgb:use[index]||[0,0,0]}));
+(async()=>{
+  const im=new Image; im.src='/art.png'; await im.decode();
+  const c=document.createElement('canvas'); c.width=320; c.height=200;
+  const g=c.getContext('2d'); g.fillRect(0,0,320,200); 
+  const n=document.createElement('canvas'); n.width=160; n.height=48;   // double-width pixels
+  n.getContext('2d').drawImage(im,0,0,152,48); g.imageSmoothingEnabled=false; g.drawImage(n,0,0,320,48);
+  const out={};
+  for(const dither of [0,.5,.8,1]){
+    const r=createC64CharsetImage(g.getImageData(0,0,320,200),palette,
+      {backgroundColorIndex:0,multicolorIndices:[14,6],similarityThreshold:0},dither);
+    out[dither]={}; for(const k in r) out[dither][k]=ArrayBuffer.isView(r[k])?[...r[k]]:r[k];
+  }
+  await fetch('/result',{method:'POST',body:JSON.stringify(out)});
+  document.body.textContent='done';
+})().catch(e=>document.body.textContent='error '+e);
+</script>
