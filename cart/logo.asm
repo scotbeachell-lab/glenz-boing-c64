@@ -14,7 +14,7 @@
 ; ---------------------------------------------------------------
 !cpu 6502
 !source "api.inc"
-!ifndef LSHOW { LSHOW = 0 }     ; 0 = stay forever
+!ifndef LSHOW { LSHOW = 8 }     ; x 64 frames, 0 = stay forever
 
 wave1   = $02
 wave2   = $03
@@ -129,10 +129,8 @@ col3    !byte 1,3,3,4,6,0
 ; two sines give each line its position
 waves   inc wave1
         inc wave1
+        inc wave2
         lda wave2
-        sec
-        sbc #3
-        sta wave2
         sta p2
         lda wave1
         sta p1
@@ -152,11 +150,11 @@ waves   inc wave1
         sta buf18,x
         lda p1
         clc
-        adc #3
+        adc #1                  ; long curve: the logo slides more than it waves
         sta p1
         lda p2
         clc
-        adc #5
+        adc #3
         sta p2
         inx
         cpx #48

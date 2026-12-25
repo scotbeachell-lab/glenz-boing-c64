@@ -6,7 +6,9 @@ os.chdir(os.path.dirname(os.path.abspath(__file__))); os.makedirs('build',exist_
 G='../build/'
 # name, [(file, target address, max length)] besides the code at $2800
 PARTS=[('ball',[(G+'bank0.bin',0x4000,0x3c00),(G+'bank1.bin',0xc000,0x3c00)]),
-       ('logo',[('build/logo_vic.bin',0x4000,0x4000),('build/logo_tab.bin',0x8000,0x2400)])]
+       ('logo',[('build/logo_vic.bin',0x4000,0x4000),('build/logo_tab.bin',0x8000,0x2400)]),
+       ('grid',[('build/grid_vic.bin',0x4000,0x4000)])]
+CART_ONLY={'grid'}                      # streams from the cartridge, no test .prg
 OUT='lunarjetman.crt'
 def acme(src,out,*d):
     subprocess.run(['acme','-f','plain','-o',out,*['-D'+x for x in d],src],check=True)
@@ -31,7 +33,7 @@ def logo_data():
                 t[(b+3)*1536+y*32+i]=byte(y,169+b*4-i)
     open('build/logo_vic.bin','wb').write(v); open('build/logo_tab.bin','wb').write(t)
     sine=lambda a,n:bytes(round(a/2+a/2*math.sin(2*math.pi*n*i/256)) for i in range(256))
-    open('build/lsine.bin','wb').write(sine(19,1)+sine(8,1))
+    open('build/lsine.bin','wb').write(sine(21,1)+sine(6,1))
 logo_data()
 pad=lambda b,n=256:b+bytes(-len(b)%n)
 opts=sys.argv[1:]                       # e.g. SHOW=2 LSHOW=8
@@ -41,6 +43,36 @@ def put(data):
     """append page aligned data from bank 1 on; returns (bank, page, pages)"""
     data=pad(data); o=len(rom); rom.extend(data)
     return o>>14,0x80+(o>>8&0x3f),len(data)>>8
+def grid_data():
+    import numpy as np
+    if not os.path.exists('build/grid.npz') or os.path.getmtime('build/grid.npz')<os.path.getmtime('grid/sim.py'):
+        subprocess.run([sys.executable,'grid/sim.py','build/grid.npz'],check=True)
+    g=np.load('build/grid.npz'); B,C,P,R=(g[k].astype(int) for k in ('bitmap','colour','sprite','regs')); n=len(B)
+    ra=[0xd000+i for i in range(10)]+[0xd010]
+    mem=np.concatenate([R,P,B],1); adr=np.array(ra+[0x4400+i for i in range(320)]+[0x6000+i for i in range(8000)])
+    half=len(ra)+320+13*320             # the upper half goes first, ahead of the raster beam
+    def code(new,old,adr,cuts):
+        o=bytearray(); cyc=0; a=None
+        for lo,hi in zip(cuts,cuts[1:]):
+            by={}
+            for i in np.nonzero(new[lo:hi]!=old[lo:hi])[0]+lo: by.setdefault(int(new[i]),[]).append(int(adr[i]))
+            for v in sorted(by,key=lambda v:v!=a):
+                if v!=a: o+=bytes([0xa9,v]); cyc+=2; a=v
+                for x in by[v]: o+=bytes([0x8d,x&255,x>>8]); cyc+=4
+        return bytes(o)+b'\x60',cyc
+    tab=bytearray(); worst=0; size=0
+    for f in range(1,n+1):
+        a,ca=code(mem[f%n],mem[f-1],adr,[0,half,mem.shape[1]]); c,cc=code(C[f%n],C[f-1],np.arange(0x4000,0x4000+1000),[0,1000])
+        d=a+c; worst=max(worst,ca+cc); size+=len(d)
+        if len(rom)%0x4000+len(d)>0x4000: rom.extend(b'\xff'*(-len(rom)%0x4000))
+        p=0x8000+len(rom)%0x4000; tab+=bytes([len(rom)>>14,p&255,p>>8,(p+len(a))&255,(p+len(a))>>8]); rom.extend(d)
+    rom.extend(b'\xff'*(-len(rom)%256))
+    v=bytearray(0x4000); v[0x3f8:0x3fd]=bytes(range(0x10,0x15)); v[0x400:0x540]=bytes(P[0].tolist()); v[0x2000:0x2000+8000]=bytes(B[0].tolist())
+    w=lambda f,d:open('build/'+f,'wb').write(d)
+    w('grid_vic.bin',v); w('grid_tab.bin',tab); w('grid_regs.bin',bytes(R[0].tolist())); w('grid_base.bin',bytes((C[0]>>4).tolist()))
+    open('build/grid.inc','w').write(f'FRAMES = {n}\n')
+    print(f'grid stream: {n} frames, {size>>10} KB, at most {worst} cycles per frame')
+grid_data()
 def check(blocks,name):
     used={0x07:'buffer'}; used.update({p:'core' for p in range(8,16)}); used[0xff]='vectors'
     if name!='music': used.update({p:'music' for p in range(0x10,0x28)})
@@ -81,6 +113,7 @@ for name,b in lst: print(f'  {name}: {sum(e[3] for e in b)} pages from bank {b[0
 
 # single part test programs
 for name,_ in PARTS:
+    if name in CART_ONLY: continue
     direc([(name,[])]); c=acme('core.asm','build/core_prg.bin','CART=0'); subprocess.run(['acme','stub.asm'],check=True)
     m=bytearray(0x10000); st=open('build/stub.bin','rb').read(); m[0x801:0x801+len(st)]=st
     m[0x1000:0x1000+len(music)]=music
