@@ -1,5 +1,13 @@
 # Glenz Boing (C64, PAL)
 
+**The full seven-part demo is in [`cart/`](cart/):** an EasyFlash cartridge, [`cart/lunarjetman.crt`](cart/lunarjetman.crt).
+Watch it on YouTube: [the whole demo](https://youtu.be/pmhn80Samck) or [the Short](https://youtube.com/shorts/jdr5yNKsbP4).
+`video/` holds the scripts that captured it frame by frame from VICE.
+
+[![C64 DEMO](video/thumbnail.png)](https://youtu.be/pmhn80Samck)
+
+Below is the first version, a single file with the ball and the logo.
+
 `boing-glenz.prg` - load and RUN on a PAL C64 or in VICE (`x64sc boing-glenz.prg`).
 
 - **Glenz:** front and back facets of a 16x8 polygon sphere are drawn to two separate

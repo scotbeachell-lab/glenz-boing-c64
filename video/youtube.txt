@@ -1,0 +1,30 @@
+=== NORMAL VIDEO ===
+Title:
+Lunarjetman - Commodore 64 Demo (PAL, EasyFlash) 4K 50fps
+
+Description:
+A seven-part demo for the Commodore 64: 1 MHz, 64 KB of RAM, 16 colours and a 1 MB EasyFlash cartridge.
+Captured frame by frame from the VICE emulator.
+
+0:00 Glenz Amiga ball
+0:12 Lunarjetman tech-tech in the side borders
+0:24 The bending grid room
+0:44 FLI picture
+0:56 Rotozoomer
+1:16 Trailblazer
+1:39 Greetings and credits
+
+Music: "Tribute to MON" by Deek (1991)
+Code and graphics: Claude
+Ideas and direction: Lunarjetman
+Inspired by the Amiga Boing Ball and Trailblazer by Mr Chip Software
+
+#commodore64 #c64 #demoscene
+
+=== SHORT ===
+Title:
+This is a Commodore 64! #shorts #c64 #demoscene
+
+Description:
+Highlights from the Lunarjetman demo. 1 MHz, 64 KB of RAM, 16 colours, 1 MB cartridge.
+Music: "Tribute to MON" by Deek (1991)
