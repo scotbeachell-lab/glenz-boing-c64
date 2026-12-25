@@ -62,34 +62,15 @@ def sprites(pix,bpp):
             o.append(0)
     return bytes(o)
 
-def background():
-    im=Image.new('1',(320,200)); d=ImageDraw.Draw(im)
-    L,R,T,B=32,288,8,168
-    for x in range(L,R+1,16): d.line([x,T,x,B],fill=1)
-    for y in range(T,B+1,16): d.line([L,y,R,y],fill=1)
-    for x in range(L,R+1,16): d.line([x,B,round(160+(x-160)*152/128),192],fill=1)
-    for y in (173,181,192):
-        e=128+24*(y-B)/24; d.line([round(160-e),y,round(160+e),y],fill=1)
-    a=np.asarray(im).astype(np.uint8); chars={bytes(8):0}; scr=bytearray()
-    for cy in range(25):
-        for cx in range(40):
-            k=np.packbits(a[cy*8:cy*8+8,cx*8:cx*8+8]).tobytes()
-            scr.append(chars.setdefault(k,len(chars)))
-    assert len(chars)<=256; print('chars',len(chars))
-    return bytes(scr),b''.join(chars).ljust(2048,b'\0')
-
 if __name__=='__main__':
     os.makedirs('build',exist_ok=True)
-    scr,chs=background()
     fr=[compose(f,(3,1,2,0,2)) for f in range(FRAMES)]
     m=fr[0][1]
     shadow=sprites(np.repeat(m,2,axis=1),1)
     for b in range(2):
-        d=bytearray(0x4000)
+        d=bytearray(0x4000)     # screens and charset stay blank: black background
         for s in range(4):
-            d[s*0x400:s*0x400+1000]=scr
             d[s*0x400+0x3fc:s*0x400+0x400]=bytes(0xe0+s*4+c for c in range(4))
-        d[0x1000:0x1800]=chs
         for f in range(8): d[0x1800+f*0x400:0x1c00+f*0x400]=sprites(fr[b*8+f][0],2)
         d[0x3800:0x3c00]=shadow
         open(f'build/bank{b}.bin','wb').write(d)

@@ -3,12 +3,13 @@
 ;  ACME syntax.  See README.md
 ;
 ;  Ball   : 4x4 multicolour sprites (sprites 0-3, multiplexed x4)
-;  Shadow : 4x4 hires sprites       (sprites 4-7), behind the grid
+;  Shadow : 4x4 hires sprites       (sprites 4-7), black on black. Keep
+;           them enabled: the row change timing counts on 8 sprites
 ;  Glenz  : bit-pair = front facet plane | back facet plane
 ;
 ;  Each VIC bank ($4000 and $c000) holds:
-;   +$0000 4 screens, same picture, different sprite pointers
-;   +$1000 charset   +$1800 8 ball frames   +$3800 shadow
+;   +$0000 4 blank screens, different sprite pointers
+;   +$1000 blank charset   +$1800 8 ball frames   +$3800 shadow
 ; ---------------------------------------------------------------
 !cpu 6502
 !to "build/boing.prg", cbm
@@ -77,7 +78,7 @@ cpd     sta $c000,y
         sta $01
 
         ldx #0
-        lda #4                  ; purple grid
+        lda #0
 col     sta $d800,x
         sta $d900,x
         sta $da00,x
@@ -90,7 +91,7 @@ sidclr  sta $d400,x
         dex
         bpl sidclr
 
-        lda #15
+        lda #0                  ; black border and background
         sta $d020
         sta $d021
         lda #10                 ; 01 front facet only  : light red
@@ -100,14 +101,14 @@ sidclr  sta $d400,x
         ldx #3
 sc      lda #1                  ; 10 back facet only   : white
         sta $d027,x
-        lda #12                 ; shadow               : grey
+        lda #0                  ; shadow               : black = invisible
         sta $d02b,x
         dex
         bpl sc
         lda #$0f
         sta $d01c               ; ball multicolour, shadow hires
         lda #$f0
-        sta $d01b               ; shadow behind grid lines
+        sta $d01b               ; shadow behind characters
         lda #0
         sta $d017
         sta $d01d

@@ -4,10 +4,11 @@
 
 - **Glenz:** front and back facets of a 16x8 polygon sphere are drawn to two separate
   planes, which become the two bits of each multicolour pixel:
-  `00` clear (grid and shadow show through), `01` front, `10` back, `11` overlap.
+  `00` clear (black background shows through), `01` front, `10` back, `11` overlap.
   Rotation is precalculated (16 frames, `gen.py`), not computed on the C64.
 - **Ball:** 16 multicolour sprites, moved and rotated every frame (50 Hz).
-- **Shadow:** 16 more sprites behind the grid lines. 32 sprites in total, 8 per row.
+- **Shadow:** 16 more sprites, coloured black so they are invisible on the black background.
+  Keep them enabled: the row change timing relies on 8 sprites per row.
 - **Row changes:** all 8 pointers switch at once by changing `$d018`. When that falls on
   a badline the write must hit one exact cycle, hence the tuned delays in `boing.asm`.
 - NTSC machines have a different line length and are not supported.
