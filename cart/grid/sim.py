@@ -7,13 +7,13 @@ from multiprocessing import Pool
 N=320                                   # frames per loop (50 per second)
 BOUNCES,XTRIPS,ZTRIPS=6,2,1             # per loop
 # room: x -W..W, y 0..2, z 0..Z, seen through the open front
-W,HH,Z,D,F=1.6,2.0,2.7,2.2,192.
+W,HH,Z,D,F=1.6,1.92,1.64,2.2,192.    # back wall: exactly 20x12 character cells from (80,40)
 R=.21                                   # ball radius
 SUB=3                                   # mesh points per grid cell
-LX,LY,LZ=10,6,8                         # grid cells
+LX,LY,LZ=10,6,6                         # grid cells
 RED,WHITE,LIT=2,1,10
 def proj(x,y,z):
-    s=F/(D+z); return 160+x*s, 88-(y-1)*s
+    s=F/(D+z); return 160+x*s, 88-(y-HH/2)*s
 
 def hop(t,T,Tc):
     """height over a trampoline: free flight, then half a sine below zero.
@@ -28,7 +28,7 @@ def slide(t,T,Tc,A):
 def ball(t):
     y=R+1.12*hop(t+17,N/BOUNCES,15)
     x=slide(t+40,N/XTRIPS,15,W-R)
-    z=1.5+slide(t+90,N/ZTRIPS,15,.98)
+    z=.93+slide(t+90,N/ZTRIPS,15,.49)
     return x,y,z
 
 class Face:
@@ -54,7 +54,7 @@ def faces():
     return [Face((-W,0,0),(2*W,0,0),(0,0,Z),(0,-1,0),LX,LZ),        # floor
             Face((-W,0,0),(0,HH,0),(0,0,Z),(-1,0,0),LY,LZ),         # left
             Face((W,0,0),(0,HH,0),(0,0,Z),(1,0,0),LY,LZ),           # right
-            Face((-W,0,Z),(2*W,0,0),(0,HH,0),(0,0,1),LX,LY),        # back
+            Face((-W,0,Z),(2*W,0,0),(0,HH,0),(0,0,1),20,12),        # back, stays flat
             Face((-W,HH,0),(2*W,0,0),(0,0,Z),(0,1,0),LX,LZ)]        # ceiling
 def simulate():
     fs=faces(); out=[]; S=4
@@ -62,7 +62,8 @@ def simulate():
         if i>=2*N: out.append([f.d.copy() for f in fs])
         for k in range(1,S+1): 
             b=np.array(ball(i+k/S))
-            for f in fs: f.step(b,1/S)
+            for f in fs:
+                if f.cu!=20: f.step(b,1/S)
     return out
 
 def line(bm,x0,y0,x1,y1):
@@ -94,8 +95,10 @@ def draw(arg):
         m=near>8; pn=np.pad(near,1,constant_values=9.); pg=np.pad(glow,1)
         st=np.stack([pn[1:-1,:-2],pn[1:-1,2:],pn[:-2,1:-1],pn[2:,1:-1]]); near=np.where(m,st.min(0),near)
         sg=np.stack([pg[1:-1,:-2],pg[1:-1,2:],pg[:-2,1:-1],pg[2:,1:-1]]); glow=np.where(m,sg.max(0)*.7,glow)
-    col=np.where(near<1.0,14,np.where(near<1.9,4,6)); col=np.where(glow>.04,14,col); col=np.where(glow>.10,3,col); col=np.where(glow>.2,1,col)
+    WALL=(slice(5,17),slice(10,30))         # the scroller owns these colours
+    col=np.where(near<.55,14,np.where(near<1.1,4,6)); col=np.where(glow>.04,14,col); col=np.where(glow>.10,3,col); col=np.where(glow>.2,1,col)
     cells=bm.reshape(25,8,40,8).transpose(0,2,1,3); bits=np.packbits(cells,axis=3)[...,0]   # 25,40,8
+    col[WALL]=6
     # ---- ball: 2x2 multicolour sprites
     x,y,z=ball(i); px,py=proj(x,y,z); s=F*R/(D+z)
     dip=max(0,R-y); q=1-min(.22,dip*.5); rx,ry=s/.936/q**.5,s*q

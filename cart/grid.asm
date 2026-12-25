@@ -5,6 +5,8 @@
 ;  cartridge. That code also draws the sprites and sets their positions.
 ;
 ;  VIC bank $4000: colours $4000, sprites $4400, bitmap $6000.
+;  The back wall is a scroller: its blocks are single character cells, and
+;  the background colour of a cell lights the whole block.
 ;  Sprites 0-3 ball, 4 its shadow. Runs from the cartridge only.
 ; ---------------------------------------------------------------
 !cpu 6502
@@ -18,6 +20,14 @@ run     = $06
 shown   = $07                   ; fade level being drawn
 cell    = $08                   ; progress of recolouring, 250 = done
 ftab    = $09                   ; colour table of this level
+text    = $0a                   ; next column of the scroller
+wait    = $0c
+SPEED   = 4                     ; frames per block
+TEXT    = $8000                 ; columns made by font.py from scroll.txt
+lit     = $0400                 ; 7 rows x 20 blocks: 4 = lit
+glow    = $0500                 ; brightness 0-3 of each block
+ready   = $0600                 ; colours for the next frame
+WALL    = $4000+7*40+10         ; colour cell of the first block
 
 * = PART
         jmp init
@@ -43,6 +53,23 @@ init    ldx #10                 ; sprite registers of the first frame
         sta $d01c
         lda #$ff
         sta shown
+        ldx #139
+        lda #0
+-       sta lit,x
+        sta glow,x
+        pha
+        lda #$60
+        sta ready,x
+        pla
+        dex
+        cpx #$ff
+        bne -
+        lda #<TEXT
+        sta text
+        lda #>TEXT
+        sta text+1
+        lda #SPEED
+        sta wait
         ; fall through
 rewind  lda #<table
         sta ptr
@@ -88,6 +115,9 @@ doframe lda #$3b
         bne ++
         inc run
 +       jsr play
+        lda level
+        bne ++                  ; the fade takes over the colours
+        jsr scroll
 ++
         ; fading: recolour 200 cells per frame
         lda level
@@ -127,6 +157,65 @@ rc3     lda fade,y
         bne -
         stx cell
 ++      rts
+
+; ---- scroller: show the colours prepared in the last frame, well ahead of
+; the raster beam, then prepare the next ones
+scroll  ldx #19
+-       !for R, 0, 6 {
+          lda ready+R*20,x
+          sta WALL+R*40,x
+        }
+        dex
+        bpl -
+
+        dec wait
+        beq +
+        jmp prepare
++       lda #SPEED
+        sta wait
+        ldx #0                  ; everything one block to the left
+-       !for R, 0, 6 {
+          lda lit+R*20+1,x
+          sta lit+R*20,x
+        }
+        inx
+        cpx #19
+        bne -
+        ldy #0
+        lda (text),y
+        bpl +
+        lda #<TEXT              ; end of the text
+        sta text
+        lda #>TEXT
+        sta text+1
+        lda (text),y
++       inc text
+        bne +
+        inc text+1
++       !for R, 0, 6 {          ; new column on the right
+          ldy #0
+          lsr
+          bcc +
+          ldy #4
++         sty lit+R*20+19
+        }
+prepare ldx #19
+-       !for R, 0, 6 {
+          lda glow+R*20,x
+          ora lit+R*20,x
+          tay
+          lda next,y
+          sta glow+R*20,x
+          tay
+          lda shade,y
+          sta ready+R*20,x
+        }
+        dex
+        bmi +
+        jmp -
++       rts
+next    !byte 0,0,1,2,3,3,3,3           ; dark: fade out, lit: full at once
+shade   !byte $60,$66,$6b,$63           ; black, blue, grey, cyan blocks
 
 ; run the code of the next frame
 play    ldy #0

@@ -20,6 +20,13 @@ part    = $e5
 bank    = $e6
 pages   = $e7
 blk     = $e8           ; pointer into block list
+tune    = $ea           ; current tune
+playing = $eb
+volume  = $ec           ; 15 = full
+fading  = $ed           ; frames to the next volume step, 0 = not fading
+VOLREG  = $ee           ; tunes write here instead of $d418, see pack.py
+tick2   = $ef
+MFADE   = 10            ; frames per step, 15 steps
 
 * = CORE
         jmp cold
@@ -61,23 +68,15 @@ cold    sei
         lda $dd02
         ora #3
         sta $dd02
-!if CART {
-        ldx #<blkmusic
-        ldy #>blkmusic
-        jsr load
-}
         lda #$35
         sta $01
-        ldx #7                  ; some players expect clean zero page
         lda #0
--       sta $f8,x
-        dex
-        bpl -
-        tax
-        tay
-        jsr MUSIC
+        sta playing
+        sta fading
+        sta VOLREG
         lda #$ff
         sta part
+        sta tune
         lda #1
         sta $d01a
         sta $d019
@@ -94,7 +93,21 @@ nextpart
         bcc +
         ldx #0
 +       stx part
+        lda parttune,x
+        cmp tune
+        beq +                   ; same tune: just keeps playing
+        sta tune
+        jsr stopmusic
 !if CART {
+        ldx tune
+        lda tunelo,x
+        ldy tunehi,x
+        tax
+        jsr load
+}
++
+!if CART {
+        ldx part
         lda partlo,x
         ldy parthi,x
         tax
@@ -106,7 +119,18 @@ nextpart
         lda #0
         sta phase
         sta tick
-        inc active
+        lda playing
+        bne +
+        ldx #7                  ; some players expect clean zero page
+        lda #0
+-       sta $f8,x
+        dex
+        bpl -
+        tax
+        tay
+        jsr MUSIC
+        inc playing
++       inc active
 idle    jmp idle                ; parts rely on this: 0-2 cycles IRQ jitter.
                                 ; The interrupt redirects it to nextpart
 nmi     rti
@@ -123,7 +147,11 @@ irqk    lda $01
         sta $01
         lda #1
         sta $d019
-        jsr MUSIC+3             ; first, so it never waits for a part
+        lda playing             ; music first, so it never waits for a part
+        beq +
+        jsr MUSIC+3
+        jsr setvolume
++
         lda active
         beq +
         jsr PART+3
@@ -136,6 +164,41 @@ irqk    lda $01
         tax
         pla
         rti
+
+; volume = the tune's own, limited to our fade
+setvolume
+        lda fading
+        beq +
+        dec fading
+        bne +
+        lda #MFADE
+        sta fading
+        lda volume
+        beq +
+        dec volume
++       lda VOLREG
+        and #15
+        cmp volume
+        bcc +
+        lda volume
++       sta tick2
+        lda VOLREG
+        and #$f0
+        ora tick2
+        sta $d418
+        rts
+
+stopmusic
+        lda #0
+        sta playing
+        sta fading
+        ldx #$18
+-       sta $d400,x
+        dex
+        bpl -
+        lda #15
+        sta volume
+        rts
 
 arm     lda #251
         sta $d012
@@ -165,7 +228,22 @@ timing  inc tick
 tdone   rts
 hold    lda PART+9              ; 0 = never ends
         beq tdone
-        lda tick
+        lda count               ; 128 frames left: fade the music out, too,
+        cmp #3                  ; if the next part has another tune
+        bcs +
+        lda fading
+        bne +
+        ldx part
+        inx
+        cpx #NPARTS
+        bcc ++
+        ldx #0
+++      lda parttune,x
+        cmp tune
+        beq +
+        lda #MFADE
+        sta fading
++       lda tick
         and #63
         bne tdone
         dec count
