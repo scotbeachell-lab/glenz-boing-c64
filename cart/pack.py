@@ -2,6 +2,7 @@
 """Assembles the parts and packs them into an EasyFlash .crt, plus one
 test .prg per part. To add a part: write name.asm and add it to PARTS."""
 import subprocess,struct,os,sys
+from lz import pack as lz
 os.chdir(os.path.dirname(os.path.abspath(__file__))); os.makedirs('build',exist_ok=True)
 G='../build/'
 # name, [(file, target address, max length)] besides the code at $2800
@@ -10,11 +11,12 @@ PARTS=[('ball',[(G+'bank0.bin',0x4000,0x3c00),(G+'bank1.bin',0xc000,0x3c00)]),
        ('grid',[('build/grid_vic.bin',0x4000,0x4000),('build/scroll.bin',0x8000,0x2000)]),
        ('fli',[('build/fli_vic.bin',0x4000,0x4000),('build/fli_src.bin',0x8000,0x2400)]),
        ('roto',[]),
-       ('trail',[('build/trail_vic.bin',0x4000,0x4000),('build/trail_tab.bin',0x9400,0xf00)])]
+       ('trail',[('build/trail_vic.bin',0x4000,0x4000),('build/trail_tab.bin',0x9400,0xf00)]),
+       ('finale',[('build/finale_vic.bin',0x4000,0x4000),('build/finale_stars.bin',0x8000,0x4d00)])]
 # PSID files that load at $1000 with init $1000 and play $1003, and who uses them
 TUNES=['tunes/tribute_to_mon.sid']      # e.g. add '../music.sid', the Toccata
-TUNE_OF={'ball':0,'logo':0,'grid':0,'fli':0,'roto':0,'trail':0}
-CART_ONLY={'grid','roto','trail'}                      # streams from the cartridge, no test .prg
+TUNE_OF={'ball':0,'logo':0,'grid':0,'fli':0,'roto':0,'trail':0,'finale':0}
+CART_ONLY={'grid','roto','trail','finale'}                      # no test .prg: they stream from the cartridge or are too big
 OUT='lunarjetman.crt'
 def acme(src,out,*d):
     subprocess.run(['acme','-f','plain','-o',out,*['-D'+x for x in d],src],check=True)
@@ -96,6 +98,8 @@ def trail_data():
     from trail.build import make
     make(chunk); rom.extend(b'\xff'*(-len(rom)%256))
 trail_data()
+from finale.build import make as finale_data
+finale_data()
 def scroll_data():
     from font import columns
     c=columns(open('scroll.txt').read().strip()); assert len(c)+20<=0x2000,'scroll.txt is too long'
@@ -132,14 +136,15 @@ def tune(f):
     n=m.count(b'\x8d\x18\xd4'); assert n and not any(bytes([op,0x18,0xd4]) in m for op in (0x8e,0x8c,0x9d,0x99)),f+': sets the volume in an unknown way'
     return m.replace(b'\x8d\x18\xd4',b'\x8d\xee\x00')     # sta $d418 -> sta VOLREG, core.asm does the fades
 tunes=[tune(f) for f in TUNES]; music=tunes[0]; check([(music,0x1000)],'music')
-rom[0x800:0x800+len(music)]=music
+m=lz(pad(music)); rom[0x800:0x800+len(m)]=m
 lst=[]; blocksof={}
 for name,extra in PARTS:
     code=acme(name+'.asm',f'build/{name}.bin',*opts)
     blocks=[(code,0x2800)]+[(open(f,'rb').read()[:n],a) for f,a,n in extra]
     check(blocks,name); blocksof[name]=blocks
-    lst.append((name,[(*put(d)[:2],a>>8,len(pad(d))>>8) for d,a in blocks]))
-tuneblk=[(0,0x88,0x10,len(pad(music))>>8)]+[(*put(m)[:2],0x10,len(pad(m))>>8) for m in tunes[1:]]
+    lst.append((name,[(*put(z)[:2],a>>8) for d,a in blocks for z in [lz(pad(d))]]))
+tuneblk=[(0,0x88,0x10)]+[(*put(lz(pad(m)))[:2],0x10) for m in tunes[1:]]
+used=len(rom)
 def direc(l):
     n=[x for x,_ in l]
     s=f'NPARTS = {len(l)}\npartlo !byte '+','.join('<blk'+x for x in n)+'\nparthi !byte '+','.join('>blk'+x for x in n)+'\n'
@@ -161,8 +166,8 @@ for b in range(banks):
         o=b*0x4000+h*0x2000
         crt+=b'CHIP'+struct.pack('>IHHHH',0x2010,2,b,0xa000 if h else 0x8000,0x2000)+rom[o:o+0x2000]
 open(OUT,'wb').write(crt)
-print(f'{OUT}: {banks} of 64 banks, core {len(core)} bytes')
-for name,b in lst: print(f'  {name}: {sum(e[3] for e in b)} pages from bank {b[0][0]}')
+print(f'{OUT}: {banks} of 64 banks ({(64*0x4000-used)>>10} KB free), core {len(core)} bytes')
+for name,b in lst: print(f'  {name}: from bank {b[0][0]}')
 
 # single part test programs
 for name,_ in PARTS:

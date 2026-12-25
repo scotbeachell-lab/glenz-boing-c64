@@ -1,0 +1,47 @@
+# Lines starting with * are big (up to 20 letters), others small (up to 40).
+# An empty line is a gap. A-Z 0-9 . , ! ? ' - : / ( ) + &
+
+*LUNARJETMAN
+
+
+thank you for watching
+
+
+*MUSIC
+tribute to mon
+by deek - 1991
+
+
+*CODE & GRAPHICS
+claude
+
+
+*IDEAS & DIRECTION
+lunarjetman
+
+
+*INSPIRED BY
+the amiga boing ball
+trailblazer by mr chip software
+the last homely house
+
+
+*GREETINGS TO
+everyone who still loves the c64
+all demo groups past and present
+the high voltage sid collection
+the vice team
+all amiga friends
+and you!
+
+
+*MADE FOR
+commodore 64 pal
+sid 6581
+easyflash 1 megabyte
+
+
+*KEEP IT 8-BIT!
+
+
+

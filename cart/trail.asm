@@ -18,7 +18,7 @@
 ; ---------------------------------------------------------------
 !cpu 6502
 !source "api.inc"
-!ifndef TSHOW { TSHOW = 0 }     ; x 64 frames, 0 = stay forever
+!ifndef TSHOW { TSHOW = 16 }    ; x 64 frames, 0 = stay forever
 !ifndef PADT { PADT = 25 }      ; phase of the timer: when each line's writes start
 COLS    = $8000                 ; [3 brightnesses][3 lanes][512]
 LAPX    = $9400

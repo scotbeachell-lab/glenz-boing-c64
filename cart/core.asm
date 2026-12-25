@@ -18,7 +18,6 @@ count   = $e3
 active  = $e4
 part    = $e5
 bank    = $e6
-pages   = $e7
 blk     = $e8           ; pointer into block list
 tune    = $ea           ; current tune
 playing = $eb
@@ -268,14 +267,31 @@ out     inc level
         jmp arm
 
 ; ---------------------------------------------------------------
-; Load a block list (x/y = address). Entries: bank, source page
-; ($80-$bf), target page, number of pages. Target page 0 ends it.
+; Load a block list (x/y = address) and unpack it, see lz.py. Entries: bank,
+; source page ($80-$bf), target page. Target page 0 ends the list.
+; Unpacks with $01=$34, RAM everywhere, from a page buffer at $0700.
 !if CART {
+dst     = $80                   ; parts leave $80-$df alone
+from    = $82
+len     = $84
+tok     = $85
+get1    = $86
+
+!macro get {                    ; next byte -> A, keeps X, Y = 0
+        ldy get1
+        lda $0700,y
+        inc get1
+        bne +
+        jsr refill
++       ldy #0
+}
 load    stx blk
         sty blk+1
-        lda #$07                ; 16K mode
-        sta $de02
-nextblk ldy #0
+nextblk lda #$35
+        sta $01
+        ldy #0
+        sty dst
+        sty get1
         lda (blk),y
         sta bank
         iny
@@ -284,48 +300,80 @@ nextblk ldy #0
         iny
         lda (blk),y
         bne +
-        jmp ldone
-+
-        sta wr+2
-        sta wrb+2
+        rts
++       sta dst+1
+        jsr refill
+token   +get
+        tax
+        beq blkend
+        bmi match
+lits    +get
+        sta (dst),y
+        inc dst
+        bne +
+        inc dst+1
++       dex
+        bne lits
+        beq token
+match   stx tok
+        and #$3f
+        clc
+        adc #2
+        sta len
+        +get
+        tax                     ; offset, low byte
+        bit tok
+        bvs short
+        +get
+        jmp far
+short   txa
+        bne +
+        lda #1                  ; 0 = 256
+        bne far
++       lda #0
+far     sta tok                 ; high byte
+        stx from
+        lda dst
+        sec
+        sbc from
+        sta from
+        lda dst+1
+        sbc tok
+        sta from+1
+-       lda (from),y
+        sta (dst),y
         iny
-        lda (blk),y
-        sta pages
-page    lda bank
-        sta $de00
-        lda wr+2
-        and #$f0
-        cmp #$d0
-        beq under
-        ldy wr+2                ; ordinary RAM: copy straight
-        sty rd2+2
-        lda rd+2
-        sta rd1+2
+        cpy len
+        bne -
+        tya
+        clc
+        adc dst
+        sta dst
+        bcc +
+        inc dst+1
++       jmp token
+blkend  lda blk
+        clc
+        adc #3
+        sta blk
+        bcc +
+        inc blk+1
++       jmp nextblk
+
+refill  pha                     ; next page of the cartridge -> buffer
         lda #$37
         sta $01
-        ldx #0
-rd1     lda $8000,x
-rd2     sta $0000,x
-        inx
-        bne rd1
-        beq pdone
-under   lda #$37                ; RAM under I/O: by way of a buffer
-        sta $01
-        ldx #0
-rd      lda $8000,x
-        sta $0700,x
-        inx
+        lda bank
+        sta $de00
+        lda #$07                ; 16K mode
+        sta $de02
+        ldy #0
+rd      lda $8000,y
+        sta $0700,y
+        iny
         bne rd
-        lda #$34
-        sta $01
-wrl     lda $0700,x
-wrb     sta $d000,x
-        inx
-        bne wrl
-pdone   lda #$35
-        sta $01
-        inc wr+2
-        inc wrb+2
+        lda #$04                ; cartridge off
+        sta $de02
         inc rd+2
         lda rd+2
         cmp #$c0
@@ -333,21 +381,9 @@ pdone   lda #$35
         lda #$80
         sta rd+2
         inc bank
-+       dec pages
-        beq +
-        jmp page
-+       lda blk
-        clc
-        adc #4
-        sta blk
-        bcc +
-        inc blk+1
-+       jmp nextblk
-ldone   lda #$04                ; cartridge off
-        sta $de02
-        lda #$35
++       lda #$34
         sta $01
+        pla
         rts
-wr      !byte 0,0,0             ; wr+2 = current target page
 }
 !source "build/dir.inc"
